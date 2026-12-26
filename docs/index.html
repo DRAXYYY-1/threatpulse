@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ThreatPulse — Global Cyber Threat Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-badge" aria-hidden="true">TP</div>
+          <div>
+            <div class="brand-name">ThreatPulse</div>
+            <div class="brand-sub">Global Threat Monitor</div>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Dashboard sections">
+          <button class="nav-item active" type="button" data-cat="all">
+            <span>Global Overview</span>
+            <span class="nav-count" id="cnt-all">0</span>
+          </button>
+          <button class="nav-item" type="button" data-cat="kev">
+            <span>CISA KEV</span>
+            <span class="nav-count crit" id="cnt-kev">0</span>
+          </button>
+          <button class="nav-item" type="button" data-cat="ransomware">
+            <span>Ransomware</span>
+            <span class="nav-count warn" id="cnt-ransomware">0</span>
+          </button>
+          <button class="nav-item" type="button" data-cat="cve">
+            <span>Latest CVEs</span>
+            <span class="nav-count" id="cnt-cve">0</span>
+          </button>
+          <button class="nav-item" type="button" data-cat="news">
+            <span>Breach News</span>
+            <span class="nav-count" id="cnt-news">0</span>
+          </button>
+          <button class="nav-item" type="button" data-cat="watchlist">
+            <span>Watchlist Hits</span>
+            <span class="nav-count watch" id="cnt-watch">0</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-section">
+          <div class="sidebar-label">Feed Health</div>
+          <div id="source-health" class="health-list">
+            <div class="muted-sm">No feeds fetched yet</div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="live-indicator">
+            <span class="pulse" id="mode-dot"></span>
+            <span id="mode-label">Checking mode...</span>
+          </div>
+          <div class="muted-sm" id="last-updated">Last sync: —</div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <div class="main-wrap">
+        <header class="topbar">
+          <div>
+            <h1 class="page-title">Global Cyber Threat Overview</h1>
+            <p class="page-sub">Public threat intel aggregated from CISA KEV, CIRCL CVEs, Ransomware.live, and security news RSS.</p>
+          </div>
+          <div class="topbar-actions">
+            <button class="btn btn-ghost" type="button" id="demo-btn">Load Demo</button>
+            <button class="btn btn-ghost" type="button" id="export-md-btn">Export MD</button>
+            <button class="btn btn-primary" type="button" id="refresh-btn">Refresh Live Feeds</button>
+          </div>
+        </header>
+
+        <!-- Mode Banner -->
+        <div class="banner banner-amber" id="demo-banner" hidden>
+          <span><strong>Offline Demo Data:</strong> Showing clearly labeled sample events. Run locally on your Mac and click <strong>Refresh Live Feeds</strong> to pull real global threat intelligence.</span>
+        </div>
+
+        <!-- Ticker -->
+        <div class="ticker-bar" id="ticker-bar" hidden>
+          <span class="ticker-tag">LATEST</span>
+          <div class="ticker-text" id="ticker-text"></div>
+        </div>
+
+        <!-- KPIs -->
+        <section class="kpi-row" id="kpi-row">
+          <div class="kpi"><div class="kpi-val" id="kpi-total">0</div><div class="kpi-lbl">Tracked Events</div></div>
+          <div class="kpi"><div class="kpi-val red" id="kpi-crit">0</div><div class="kpi-lbl">Critical / High</div></div>
+          <div class="kpi"><div class="kpi-val amber" id="kpi-kev">0</div><div class="kpi-lbl">CISA KEV Active</div></div>
+          <div class="kpi"><div class="kpi-val blue" id="kpi-rw">0</div><div class="kpi-lbl">Ransomware Claims</div></div>
+          <div class="kpi"><div class="kpi-val green" id="kpi-countries">0</div><div class="kpi-lbl">Countries Mapped</div></div>
+        </section>
+
+        <!-- Map + Analytics Row -->
+        <section class="grid-map">
+          <div class="card map-card">
+            <div class="card-head">
+              <span>Global Activity Map</span>
+              <div class="head-right">
+                <div class="seg-group" id="map-layer-group" role="group" aria-label="Map layer filter">
+                  <button class="seg-btn active" type="button" data-layer="all">All</button>
+                  <button class="seg-btn" type="button" data-layer="ransomware">Ransomware</button>
+                  <button class="seg-btn" type="button" data-layer="critical">Crit/High</button>
+                </div>
+                <button class="chip-clear" type="button" id="reset-map-btn">Reset</button>
+                <button class="chip-clear" type="button" id="clear-country-btn" hidden>Clear country</button>
+                <span class="pill-subtle" id="map-count-pill">0 regions</span>
+              </div>
+            </div>
+            <div class="map-wrap">
+              <div id="leaflet-map" role="img" aria-label="Interactive global cyber threat activity map"></div>
+              <div class="map-legend">
+                <span><i class="lg-dot high"></i> 2+ events</span>
+                <span><i class="lg-dot med"></i> 1 event</span>
+                <span><i class="lg-dot sel"></i> Selected</span>
+                <span class="lg-hint">Click any pin to filter feed</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="side-stack">
+            <div class="card">
+              <div class="card-head"><span>Severity Distribution</span></div>
+              <div id="severity-bars" class="bar-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span>Top Active Groups</span>
+                <button class="chip-clear" type="button" id="clear-group-btn" hidden>Clear</button>
+              </div>
+              <div id="top-groups" class="rank-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Analytics + Watchlist Row -->
+        <section class="grid-analytics">
+          <div class="card">
+            <div class="card-head">
+              <span>Activity Trend (Last 14 Days)</span>
+              <span class="pill-subtle" id="trend-pill">0 events</span>
+            </div>
+            <div id="trend-chart" class="trend-wrap"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><span>Top Targeted Sectors</span></div>
+            <div id="top-sectors" class="bar-list"></div>
+          </div>
+
+          <div class="card" id="watchlist-card">
+            <div class="card-head">
+              <span>Keyword Watchlist</span>
+              <span class="pill-subtle" id="watch-match-pill">0 hits</span>
+            </div>
+            <div class="watch-body">
+              <form class="watch-form" id="watch-form">
+                <input
+                  type="text"
+                  id="watch-input"
+                  class="input-sm"
+                  placeholder="e.g. Fortinet, Cisco, India..."
+                  required
+                />
+                <button class="btn btn-primary btn-sm" type="submit">Add</button>
+              </form>
+              <div id="watchlist-chips" class="chip-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Feed Filters & Table -->
+        <section class="card feed-card">
+          <div class="card-head feed-head">
+            <span>Live Intelligence Feed</span>
+            <div class="feed-controls">
+              <input
+                type="search"
+                id="search-input"
+                class="input-sm"
+                placeholder="Search CVE, vendor, group, keyword..."
+              />
+              <select id="severity-filter" class="input-sm">
+                <option value="all">All Severities</option>
+                <option value="CRITICAL">Critical</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+                <option value="INFO">Info</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="feed-empty" class="empty-msg" hidden>
+            No events loaded yet. Click <strong>Refresh Live Feeds</strong> (requires internet) or
+            <strong>Load Demo</strong> to preview offline.
+          </div>
+
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Severity</th>
+                  <th>Type</th>
+                  <th>Title / Finding</th>
+                  <th>EPSS</th>
+                  <th>Source</th>
+                  <th>Region</th>
+                  <th>Published (UTC)</th>
+                </tr>
+              </thead>
+              <tbody id="feed-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Detail Modal -->
+    <div class="modal-bg" id="detail-modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <div class="card-head">
+          <span id="modal-cat">EVENT DETAIL</span>
+          <button class="btn btn-ghost btn-sm" type="button" id="modal-close">Close</button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+    <script src="app.js"></script>
+  </body>
+</html>
